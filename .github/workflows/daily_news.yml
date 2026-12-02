@@ -11,6 +11,11 @@ on:
     - cron: "45 1 * * *"
   workflow_dispatch:
     inputs:
+      allow_late_send:
+        description: "Allow manual delivery outside the morning window without disabling duplicate protection"
+        required: false
+        default: false
+        type: boolean
       force_send:
         description: "Send even outside the morning window and even if today's success marker already exists"
         required: false
@@ -40,14 +45,22 @@ jobs:
           jst_hour=$(TZ=Asia/Tokyo date +%H)
           jst_minute=$(TZ=Asia/Tokyo date +%M)
           force_send="${{ inputs.force_send || false }}"
+          allow_late_send="${{ inputs.allow_late_send || false }}"
           should_run=false
           is_failure_check=false
+          is_watchdog=false
 
           if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "45 1 * * *" ]; then
-            is_failure_check=true
+            is_watchdog=true
+            # A delayed check must not evaluate a new day before its delivery deadline.
+            if [[ "$jst_time" < "10:45" ]]; then
+              echo "Skipping delayed failure check before 10:45 JST for $news_date."
+            else
+              is_failure_check=true
+            fi
           fi
 
-          if [ "$is_failure_check" != "true" ]; then
+          if [ "$is_watchdog" != "true" ]; then
             case "$jst_hour" in
               06|07|08|09)
                 should_run=true
@@ -59,7 +72,7 @@ jobs:
                 ;;
             esac
 
-            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "$force_send" = "true" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && { [ "$allow_late_send" = "true" ] || [ "$force_send" = "true" ]; }; then
               # Manual emergency execution can be forced outside the normal delivery window.
               should_run=true
             fi
@@ -78,7 +91,7 @@ jobs:
 
       - name: Skip run outside delivery window
         if: steps.run-date.outputs.should_run != 'true' && steps.run-date.outputs.is_failure_check != 'true'
-        run: echo "Skipping run at $JST_TIME JST because it is outside the allowed 06:00-10:30 JST window. Use workflow_dispatch with force_send=true for manual emergency sending."
+        run: echo "Skipping run at $JST_TIME JST because it is outside the allowed 06:00-10:30 JST window. Use workflow_dispatch with allow_late_send=true for manual delivery without allowing duplicates."
 
       - name: Restore daily success marker
         id: sent-marker
