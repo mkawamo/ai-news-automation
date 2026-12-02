@@ -26,7 +26,7 @@ def build_email() -> EmailMessage:
     message["From"] = mail_from
     message["To"] = mail_to
     date_label = f"{now:%Y-%m-%d}"
-    subject_base = os.getenv("FAILURE_MAIL_SUBJECT") or "AIニュース送信失敗"
+    subject_base = os.getenv("FAILURE_MAIL_SUBJECT") or "AIニュース未送信のお知らせ"
     message["Subject"] = (
         subject_base
         if date_label in subject_base
@@ -34,7 +34,10 @@ def build_email() -> EmailMessage:
     )
     message["Date"] = format_datetime(now)
     message["Message-ID"] = make_msgid()
-    message.set_content("メール送信に失敗しました。手動実行してください")
+    message.set_content(
+        "本日分のAIニュースの送信を確認できませんでした。\n"
+        "メールが届いていない場合は、GitHub Actionsから手動実行してください。"
+    )
     return message
 
 
